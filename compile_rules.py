@@ -140,16 +140,22 @@ def main():
     args = parser.parse_args()
     root = args.root
     # Validate the complete batch before touching any previous output.
-    outputs = compile_lists({group: (root / (group + '.list')).read_text() for group in GROUPS},
-                            json.loads((root / 'catalog.json').read_text()))
+    outputs = compile_lists(
+        {group: (root / (group + '.list')).read_text(encoding='utf-8') for group in GROUPS},
+        json.loads((root / 'catalog.json').read_text(encoding='utf-8')),
+    )
     directory = root / 'generated'
     directory.mkdir(exist_ok=True)
     for name, body in outputs.items():
         destination = directory / name
-        if not destination.exists() or destination.read_text() != body:
+        if not destination.exists() or destination.read_text(encoding='utf-8') != body:
             pending = directory / (name + '.pending')
-            pending.write_text(body)
-            pending.replace(destination)
+            try:
+                pending.write_text(body, encoding='utf-8')
+                pending.replace(destination)
+            except BaseException:
+                pending.unlink(missing_ok=True)
+                raise
     print(f'Compiled {len(outputs)} rule sets; all inputs validated')
 
 

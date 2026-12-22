@@ -1,0 +1,5 @@
+# 拒绝拦截（REJECT）：每行使用 DOMAIN,主机名（精确匹配）或 DOMAIN-SUFFIX,域名（根域名和子域名）；只填域名，不填 URL 路径。
+# 同一域名只放一份清单。
+
+# Wins 窗口管理工具自动更新检查域名（避免版本发布弹窗）
+DOMAIN,wins.cool

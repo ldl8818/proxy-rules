@@ -1,11 +1,11 @@
-"""Compile three owner lists offline. Python standard library only; never execute input."""
+"""Compile four owner lists offline. Python standard library only; never execute input."""
 import argparse
 import ipaddress
 import json
 from pathlib import Path
 import re
 
-GROUPS = ('claude', 'core', 'default')
+GROUPS = ('claude', 'core', 'default', 'reject')
 MAX_ENTRIES = 2000
 MAX_BYTES = 262144
 DOMAIN = re.compile(r'(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\Z')
@@ -74,6 +74,7 @@ def compile_lists(texts, catalog):
                     raise ValueError('Business family appears in multiple groups: ' + name)
                 assignments[name] = group
             expanded[group].append(kind + ',' + host)
+    family_networks = []
     for name, group in assignments.items():
         family_rules = catalog['families'][name]['rules']
         for rule in family_rules:
@@ -83,10 +84,14 @@ def compile_lists(texts, catalog):
                 for address, owner in ip_owners.items():
                     if owner != group and address in network:
                         raise ValueError(f'IP address {address} overlaps {name} network {network} in {group}')
+                for prev_network, prev_name, prev_group in family_networks:
+                    if prev_group != group and prev_network.version == network.version and prev_network.overlaps(network):
+                        raise ValueError(f'{name} network {network} overlaps {prev_name} network {prev_network}')
+                family_networks.append((network, name, group))
         expanded[group].extend(family_rules)
     # Check the actual expanded domain surface, including overlaps with ordinary entries.
     domain_owners = {}
-    keywords = []
+    keyword_owners = {}
     for group, rules in expanded.items():
         for rule in rules:
             kind, value, *_ = rule.split(',')
@@ -95,7 +100,10 @@ def compile_lists(texts, catalog):
                 if previous != group:
                     raise ValueError('Conflicting expanded domain: ' + value)
             elif kind == 'DOMAIN-KEYWORD':
-                keywords.append((value, group))
+                previous = keyword_owners.setdefault(value, group)
+                if previous != group:
+                    raise ValueError('Conflicting shared keyword: ' + value)
+    keywords = list(keyword_owners.items())
     # Suffix lookup avoids a quadratic scan at the input limit.
     for (kind, host), group in domain_owners.items():
         labels = host.split('.')
@@ -142,7 +150,7 @@ def main():
             pending = directory / (name + '.pending')
             pending.write_text(body)
             pending.replace(destination)
-    print('Compiled nine rule sets; all inputs validated')
+    print(f'Compiled {len(outputs)} rule sets; all inputs validated')
 
 
 if __name__ == '__main__':
